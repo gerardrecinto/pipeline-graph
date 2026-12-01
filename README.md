@@ -31,6 +31,20 @@ Pipeline IDs: `api-build`, `api-deploy`, `web-build`, `web-deploy`, `data-build`
 - **Tests.** `go test -race ./...` covers pagination, filtering, bad input, batching, the depth limit, auth, validation, metrics and shutdown. CI fails below 85% coverage.
 - **Pipeline.** vet, staticcheck, govulncheck, CodeQL, a container smoke test, Dependabot. A tag push builds four binaries with SHA256SUMS signed by Sigstore, and pushes a signed distroless image to GHCR.
 
+## Verify a release
+
+Each release has `SHA256SUMS` and `SHA256SUMS.asc`, a PGP signature made with the release signing key in [`release-signing-key.asc`](release-signing-key.asc). Key fingerprint: `2E2B 3624 9A63 F824 1934  B6CF 0162 AE8B BEF8 D486`.
+
+```bash
+gh release download "$(gh release view --repo gerardrecinto/pipeline-graph --json tagName -q .tagName)" --repo gerardrecinto/pipeline-graph
+curl -sO https://raw.githubusercontent.com/gerardrecinto/pipeline-graph/main/release-signing-key.asc
+gpg --import release-signing-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+shasum -a 256 -c SHA256SUMS
+```
+
+`gpg --verify` should say `Good signature` and show the fingerprint above. A good signature proves the checksums file was signed by whoever holds that key, so compare the fingerprint with the one in other places you trust before relying on it. Then `shasum -a 256 -c` checks that your downloaded files match. Releases before the one that added `SHA256SUMS.asc` were signed after the fact, from checksums that matched the published files.
+
 ## Trade-offs
 
 - `graph-gophers/graphql-go` over `gqlgen`: no code generation step and a smaller project, but resolvers are matched by reflection at startup, so a schema and method mismatch panics on boot instead of failing at compile time. I would move to gqlgen for a larger schema.
