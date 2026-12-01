@@ -17,12 +17,19 @@ jobs:
           check-latest: true
       - uses: sigstore/cosign-installer@v3
       - name: Build, checksum and sign
+        env:
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
         run: |
           mkdir dist
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/pipeline-graph-${t%/*}-${t#*/} .
           done
           (cd dist && sha256sum * > SHA256SUMS)
+          export GNUPGHOME="$(mktemp -d)"
+          printf '%s' "$RELEASE_GPG_PRIVATE_KEY" | gpg --batch --import
+          printf '%s' "$RELEASE_GPG_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign -o dist/SHA256SUMS.asc dist/SHA256SUMS
+          rm -rf "$GNUPGHOME"
           cosign sign-blob --yes --bundle dist/SHA256SUMS.bundle dist/SHA256SUMS
       - name: Publish release
         env:
